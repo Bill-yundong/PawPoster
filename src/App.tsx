@@ -6,7 +6,7 @@ import {
   Project,
   ImageProcessingResult,
 } from './types';
-import { CanvasEditor } from './components/CanvasEditor';
+import { CanvasEditor, CanvasEditorRef } from './components/CanvasEditor';
 import { ColorThemeSelector } from './components/ColorThemeSelector';
 import { PropertyPanel } from './components/PropertyPanel';
 import { ImageUploader } from './components/ImageUploader';
@@ -35,7 +35,7 @@ function App() {
   const [imageProcessingResult, setImageProcessingResult] = useState<ImageProcessingResult | null>(null);
   const [activeTab, setActiveTab] = useState<'elements' | 'themes' | 'templates' | 'projects'>('elements');
   const [projectName, setProjectName] = useState('未命名项目');
-  const canvasEditorRef = useRef<any>(null);
+  const canvasEditorRef = useRef<CanvasEditorRef>(null);
 
   useEffect(() => {
     const initData = async () => {
@@ -102,7 +102,10 @@ function App() {
 
   const handleImageUpload = useCallback((src: string) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     
     img.onload = () => {
       const aspectRatio = img.width / img.height;
@@ -141,24 +144,34 @@ function App() {
     }
   }, []);
 
-  const handleExportAsPNG = useCallback(() => {
-    const canvas = document.querySelector('.canvas-editor canvas') as HTMLCanvasElement;
-    if (!canvas) return;
+  const handleExportAsPNG = useCallback(async () => {
+    if (!canvasEditorRef.current) return;
 
-    const link = document.createElement('a');
-    link.download = `寻狗启事_${Date.now()}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    try {
+      const dataUrl = await canvasEditorRef.current.exportAsImage('png');
+      const link = document.createElement('a');
+      link.download = `寻狗启事_${Date.now()}.png`;
+      link.href = dataUrl;
+      link.click();
+    } catch (error) {
+      console.error('导出 PNG 失败:', error);
+      alert('导出失败，请重试');
+    }
   }, []);
 
-  const handleExportAsJPEG = useCallback(() => {
-    const canvas = document.querySelector('.canvas-editor canvas') as HTMLCanvasElement;
-    if (!canvas) return;
+  const handleExportAsJPEG = useCallback(async () => {
+    if (!canvasEditorRef.current) return;
 
-    const link = document.createElement('a');
-    link.download = `寻狗启事_${Date.now()}.jpg`;
-    link.href = canvas.toDataURL('image/jpeg', 0.95);
-    link.click();
+    try {
+      const dataUrl = await canvasEditorRef.current.exportAsImage('jpeg', 0.95);
+      const link = document.createElement('a');
+      link.download = `寻狗启事_${Date.now()}.jpg`;
+      link.href = dataUrl;
+      link.click();
+    } catch (error) {
+      console.error('导出 JPEG 失败:', error);
+      alert('导出失败，请重试');
+    }
   }, []);
 
   const handleSaveProject = useCallback(async () => {
@@ -748,6 +761,7 @@ function App() {
             }}
           >
             <CanvasEditor
+              ref={canvasEditorRef}
               width={canvasWidth}
               height={canvasHeight}
               backgroundColor={backgroundColor}

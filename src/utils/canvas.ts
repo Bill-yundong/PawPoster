@@ -47,7 +47,10 @@ export const drawText = (ctx: CanvasRenderingContext2D, element: TextElement) =>
 export const drawImage = (ctx: CanvasRenderingContext2D, element: ImageElement) => {
   return new Promise<void>((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    
+    if (!element.src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     
     img.onload = () => {
       ctx.save();

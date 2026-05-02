@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { CanvasElement, ImageProcessingResult, ColorTheme, Template, Project } from '../types';
 import { drawElement, drawSelection, isPointInElement, getElementBounds, generateId } from '../utils/canvas';
 import { useImageProcessor } from '../hooks/useImageProcessor';
@@ -15,7 +15,13 @@ interface CanvasEditorProps {
   onImageProcess?: (result: ImageProcessingResult) => void;
 }
 
-export const CanvasEditor: React.FC<CanvasEditorProps> = ({
+export interface CanvasEditorRef {
+  exportAsImage: (format?: 'png' | 'jpeg', quality?: number) => Promise<string>;
+  rerender: () => Promise<void>;
+  getCanvas: () => HTMLCanvasElement | null;
+}
+
+const CanvasEditorComponent = forwardRef<CanvasEditorRef, CanvasEditorProps>(({
   width,
   height,
   backgroundColor,
@@ -25,14 +31,14 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   onSelectElement,
   colorTheme,
   onImageProcess,
-}) => {
+}, ref) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [selectedElementStart, setSelectedElementStart] = useState({ x: 0, y: 0 });
   const imageProcessor = useImageProcessor();
 
-  const renderCanvas = useCallback(async () => {
+  const renderCanvasInternal = useCallback(async (hideSelection: boolean = false) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -48,7 +54,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       await drawElement(ctx, element);
     }
 
-    if (selectedElementId) {
+    if (!hideSelection && selectedElementId) {
       const selectedElement = elements.find(el => el.id === selectedElementId);
       if (selectedElement) {
         drawSelection(ctx, selectedElement);
@@ -56,9 +62,31 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     }
   }, [width, height, backgroundColor, elements, selectedElementId]);
 
+  const renderCanvas = useCallback(() => {
+    renderCanvasInternal(false);
+  }, [renderCanvasInternal]);
+
   useEffect(() => {
     renderCanvas();
   }, [renderCanvas]);
+
+  useImperativeHandle(ref, () => ({
+    exportAsImage: async (format: 'png' | 'jpeg' = 'png', quality: number = 0.95): Promise<string> => {
+      const canvas = canvasRef.current;
+      if (!canvas) return '';
+
+      await renderCanvasInternal(true);
+
+      const mimeType = format === 'png' ? 'image/png' : 'image/jpeg';
+      return canvas.toDataURL(mimeType, quality);
+    },
+    
+    rerender: async () => {
+      await renderCanvasInternal(false);
+    },
+    
+    getCanvas: () => canvasRef.current,
+  }), [renderCanvasInternal]);
 
   const getCanvasCoordinates = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -137,7 +165,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
 
   const addImageElement = (src: string, x: number = 100, y: number = 100) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     
     img.onload = () => {
       const aspectRatio = img.width / img.height;
@@ -251,13 +282,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     onSelectElement(newElement.id);
   };
 
-  const exportAsImage = (format: 'png' | 'jpeg' = 'png'): string => {
-    const canvas = canvasRef.current;
-    if (!canvas) return '';
-
-    return canvas.toDataURL(format === 'png' ? 'image/png' : 'image/jpeg', 0.95);
-  };
-
   const bringToFront = () => {
     if (!selectedElementId) return;
 
@@ -326,4 +350,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       )}
     </div>
   );
-};
+});
+
+CanvasEditorComponent.displayName = 'CanvasEditor';
+
+export const CanvasEditor = CanvasEditorComponent;
